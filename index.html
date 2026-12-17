@@ -3,146 +3,609 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Delivery & Staff Tracker</title>
+  <title>My Independent GPS Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f3f4f6;
-      margin: 0;
-      padding: 24px 16px;
+    :root {
+      --bg: rgba(255, 255, 255, 0.96);
+      --text: #1a1a2e;
+      --sub: #555;
+      --border: #ddd;
+      --btn-bg: #1a1a2e;
+      --btn-text: #fff;
+      --accent: #e63946;
+      --secondary: #457b9d;
+      --secondary-active: #1d3557;
+    }
+    body.dark {
+      --bg: rgba(20, 22, 30, 0.95);
+      --text: #f1f5f9;
+      --sub: #94a3b8;
+      --border: #334155;
+      --btn-bg: #334155;
+      --btn-text: #f8fafc;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body, html { height: 100%; font-family: Arial, sans-serif; overflow: hidden; color: var(--text); }
+    #map { height: 100%; width: 100%; }
+
+    /* Top UI */
+    #top-ui {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      width: 94%;
+      max-width: 480px;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      gap: 7px;
     }
-    .card {
-      background: #ffffff;
-      width: 100%;
-      max-width: 420px;
-      padding: 24px;
-      border-radius: 14px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    #search-row {
+      display: flex;
+      gap: 6px;
+      background: var(--bg);
+      padding: 6px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.25);
     }
-    h1 {
-      margin: 0 0 10px;
-      font-size: 22px;
-      color: #111827;
-    }
-    p {
-      margin: 0 0 20px;
-      color: #4b5563;
-      line-height: 1.45;
-    }
-    input {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 12px 14px;
-      font-size: 16px;
-      border: 1px solid #d1d5db;
+    #search-form { display: flex; flex: 1; gap: 6px; }
+    #search-input {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
       border-radius: 8px;
-      margin-bottom: 14px;
+      padding: 8px 10px;
+      font-size: 14px;
+      outline: none;
     }
+    #controls {
+      display: flex;
+      gap: 6px;
+      background: var(--bg);
+      padding: 7px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+      overflow-x: auto;
+    }
+    #radius-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+      padding: 5px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+    }
+    #radius-bar input[type="range"] { flex: 1; }
+
     button {
-      width: 100%;
-      padding: 13px;
-      font-size: 16px;
-      font-weight: bold;
       border: none;
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      padding: 7px 11px;
       border-radius: 8px;
+      font-size: 13px;
+      white-space: nowrap;
       cursor: pointer;
-      margin-bottom: 12px;
     }
-    .btn-start {
-      background: #1d6fe8;
-      color: #ffffff;
+    button.active { background: var(--accent); color: #fff; }
+    button.small { padding: 5px 9px; font-size: 12px; background: var(--secondary); color: #fff; }
+    button.small.selected { background: var(--secondary-active); }
+
+    /* Dropdowns (search results & favorites) */
+    .dropdown {
+      display: none;
+      background: var(--bg);
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      max-height: 200px;
+      overflow-y: auto;
+      font-size: 13px;
     }
-    .btn-stop {
-      background: #c92a2a;
-      color: #ffffff;
+    .dropdown-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      gap: 8px;
     }
-    .status-box {
-      background: #f1f5f9;
-      padding: 14px;
-      border-radius: 8px;
-      color: #111827;
-      line-height: 1.6;
+    .dropdown-item:last-child { border-bottom: none; }
+    .dropdown-item:hover { opacity: 0.85; }
+
+    /* Bottom info panel */
+    #info-panel {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      width: 94%;
+      max-width: 480px;
+      background: var(--bg);
+      padding: 12px 14px;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+      font-size: 14px;
+    }
+    #status { margin-bottom: 4px; }
+    #route-info { font-size: 13px; color: var(--sub); }
+    #next-step {
       margin-top: 6px;
+      padding: 6px 8px;
+      background: rgba(230, 57, 70, 0.12);
+      border-left: 3px solid var(--accent);
+      border-radius: 4px;
+      font-size: 13px;
+      display: none;
     }
+    .action-row {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Turn-by-turn list */
+    #steps-list {
+      display: none;
+      margin-top: 8px;
+      max-height: 140px;
+      overflow-y: auto;
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+      font-size: 12px;
+    }
+    .step-row {
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .step-row:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Live Location Check-In</h1>
-    <p>Enter your phone number and allow GPS access to share your live location with dispatch.</p>
 
-    <input id="phone" type="tel" placeholder="e.g. +234 800 000 0000" />
-    <button id="startBtn" class="btn-start" type="button">Start Sharing Location</button>
-    <button id="stopBtn" class="btn-stop" type="button">Stop Sharing</button>
+  <div id="top-ui">
+    <div id="search-row">
+      <form id="search-form" onsubmit="searchDestination(event)">
+        <input type="text" id="search-input" placeholder="Search destination..." required />
+        <button type="submit">Go</button>
+      </form>
+      <button type="button" onclick="toggleTheme()" id="btn-theme" title="Dark Mode">🌙</button>
+      <button type="button" onclick="toggleFavorites()" title="Favorites">⭐</button>
+    </div>
 
-    <div id="statusBox" class="status-box">Status: Idle</div>
+    <div id="search-results" class="dropdown"></div>
+    <div id="favorites-list" class="dropdown"></div>
+
+    <div id="controls">
+      <button onclick="findNearby('fuel', this)" class="active">⛽ Fuel</button>
+      <button onclick="findNearby('restaurant', this)">🍽️ Food</button>
+      <button onclick="findNearby('gym', this)">🏋️ Gym</button>
+      <button onclick="findNearby('barracks', this)">🪖 Barracks</button>
+      <button onclick="findNearby('hospital', this)">🏥 Hospital</button>
+      <button onclick="findNearby('pharmacy', this)">💊 Pharmacy</button>
+      <button onclick="findNearby('atm', this)">🏧 ATM</button>
+      <button onclick="findNearby('hotel', this)">🏨 Hotel</button>
+      <button onclick="findNearby('market', this)">🛒 Market</button>
+      <button onclick="findNearby('all', this)">📍 All</button>
+    </div>
+
+    <div id="radius-bar">
+      <span>Radius: <strong id="radius-val">5 km</strong></span>
+      <input type="range" id="radius-slider" min="1" max="15" value="5" oninput="updateRadiusLabel(this.value)" onchange="fetchPlaces(currentFilter)" />
+    </div>
   </div>
 
+  <div id="map"></div>
+
+  <div id="info-panel">
+    <div id="status">Getting your GPS location...</div>
+    <div id="route-info"></div>
+    <div id="next-step"></div>
+
+    <div class="action-row">
+      <button id="btn-drive" class="small selected" onclick="setMode('driving')">🚗 Drive</button>
+      <button id="btn-walk" class="small" onclick="setMode('foot')">🚶 Walk</button>
+      <button id="btn-voice" class="small" onclick="toggleVoice()">🔊 Voice Off</button>
+      <button id="btn-steps" class="small" onclick="toggleSteps()">📋 Steps</button>
+      <button id="btn-save" class="small" onclick="saveFavorite()">⭐ Save Spot</button>
+    </div>
+
+    <div id="steps-list"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    let watchId = null;
+    const lightTile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+    const darkTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    });
 
-    const phoneInput = document.getElementById("phone");
-    const startBtn = document.getElementById("startBtn");
-    const stopBtn = document.getElementById("stopBtn");
-    const statusBox = document.getElementById("statusBox");
+    const map = L.map('map', { zoomControl: false, layers: [lightTile] }).setView([9.0765, 7.3986], 14);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    startBtn.addEventListener("click", () => {
-      const phone = phoneInput.value.trim();
-      if (!phone) {
-        statusBox.textContent = "Please enter a phone number first.";
+    let userLat = null, userLon = null;
+    let lastRouteLat = null, lastRouteLon = null;
+    let userMarker = null;
+    let placesLayer = L.layerGroup().addTo(map);
+    let destMarker = null;
+    let routeLayer = null;
+    let currentFilter = 'fuel';
+    let travelMode = 'driving';
+    let selectedDest = null;
+    let voiceEnabled = false;
+    let lastSpokenStep = '';
+    let isDark = false;
+    let searchRadiusKm = 5;
+
+    const statusEl = document.getElementById('status');
+    const routeEl = document.getElementById('route-info');
+    const nextStepEl = document.getElementById('next-step');
+    const stepsListEl = document.getElementById('steps-list');
+    const resultsEl = document.getElementById('search-results');
+    const favsEl = document.getElementById('favorites-list');
+
+    // Theme toggle
+    function toggleTheme() {
+      isDark = !isDark;
+      document.body.classList.toggle('dark', isDark);
+      document.getElementById('btn-theme').textContent = isDark ? '☀️' : '🌙';
+      if (isDark) {
+        map.removeLayer(lightTile);
+        darkTile.addTo(map);
+      } else {
+        map.removeLayer(darkTile);
+        lightTile.addTo(map);
+      }
+    }
+
+    // Voice guidance toggle
+    function toggleVoice() {
+      voiceEnabled = !voiceEnabled;
+      const btn = document.getElementById('btn-voice');
+      btn.textContent = voiceEnabled ? '🔊 Voice On' : '🔇 Voice Off';
+      btn.classList.toggle('selected', voiceEnabled);
+      if (voiceEnabled && nextStepEl.textContent) speak(nextStepEl.textContent);
+      if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function speak(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      if (text === lastSpokenStep) return;
+      lastSpokenStep = text;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function toggleSteps() {
+      const open = stepsListEl.style.display === 'block';
+      stepsListEl.style.display = open ? 'none' : 'block';
+    }
+
+    function updateRadiusLabel(val) {
+      searchRadiusKm = parseInt(val, 10);
+      document.getElementById('radius-val').textContent = `${searchRadiusKm} km`;
+    }
+
+    function setMode(mode) {
+      travelMode = mode;
+      document.getElementById('btn-drive').classList.toggle('selected', mode === 'driving');
+      document.getElementById('btn-walk').classList.toggle('selected', mode === 'foot');
+      if (selectedDest) drawRoute(selectedDest.lat, selectedDest.lon, selectedDest.name, true);
+    }
+
+    // Favorites in localStorage
+    function getFavorites() {
+      return JSON.parse(localStorage.getItem('my_gps_favorites') || '[]');
+    }
+
+    function saveFavorite() {
+      if (!selectedDest) {
+        statusEl.textContent = 'Select a destination or nearby place first to save it.';
         return;
       }
-
-      if (!navigator.geolocation) {
-        statusBox.textContent = "Geolocation is not supported on this device.";
+      const favs = getFavorites();
+      if (favs.some(f => f.name === selectedDest.name && f.lat === selectedDest.lat)) {
+        statusEl.textContent = `"${selectedDest.name}" is already saved.`;
         return;
       }
+      favs.push(selectedDest);
+      localStorage.setItem('my_gps_favorites', JSON.stringify(favs));
+      statusEl.innerHTML = `⭐ Saved <strong>${selectedDest.name}</strong> to Favorites!`;
+    }
 
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
+    function toggleFavorites() {
+      resultsEl.style.display = 'none';
+      if (favsEl.style.display === 'block') {
+        favsEl.style.display = 'none';
+        return;
       }
+      renderFavorites();
+      favsEl.style.display = 'block';
+    }
 
-      statusBox.textContent = "Requesting GPS location...";
+    function renderFavorites() {
+      const favs = getFavorites();
+      favsEl.innerHTML = '';
+      if (!favs.length) {
+        favsEl.innerHTML = '<div class="dropdown-item">No saved favorites yet. Tap "Save Spot" after picking a place.</div>';
+        return;
+      }
+      favs.forEach((f, idx) => {
+        const row = document.createElement('div');
+        row.className = 'dropdown-item';
+        const label = document.createElement('span');
+        label.textContent = `⭐ ${f.name}`;
+        label.style.flex = '1';
+        label.onclick = () => {
+          favsEl.style.display = 'none';
+          selectedDest = f;
+          if (destMarker) map.removeLayer(destMarker);
+          destMarker = L.marker([f.lat, f.lon]).addTo(map).bindPopup(`<b>${f.name}</b>`).openPopup();
+          drawRoute(f.lat, f.lon, f.name, true);
+        };
+        const del = document.createElement('button');
+        del.textContent = '✕';
+        del.className = 'small';
+        del.onclick = (e) => {
+          e.stopPropagation();
+          const updated = getFavorites().filter((_, i) => i !== idx);
+          localStorage.setItem('my_gps_favorites', JSON.stringify(updated));
+          renderFavorites();
+        };
+        row.appendChild(label);
+        row.appendChild(del);
+        favsEl.appendChild(row);
+      });
+    }
 
-      watchId = navigator.geolocation.watchPosition(
-        (position) => {
-          const lat = position.coords.latitude.toFixed(6);
-          const lng = position.coords.longitude.toFixed(6);
-          const timeStr = new Date(position.timestamp).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit"
-          });
-          const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+    // Live GPS tracking + auto-recalculate route when moving > 40m
+    if ('geolocation' in navigator) {
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          const isFirstFix = userLat === null;
+          userLat = pos.coords.latitude;
+          userLon = pos.coords.longitude;
 
-          statusBox.innerHTML = `
-            <strong>Active Tracking for:</strong> ${phone}<br>
-            <strong>Latitude:</strong> ${lat}<br>
-            <strong>Longitude:</strong> ${lng}<br>
-            <strong>Last Updated:</strong> ${timeStr}<br>
-            <a href="${mapUrl}" target="_blank" rel="noopener">View on Map</a>
-          `;
+          if (!userMarker) {
+            userMarker = L.circleMarker([userLat, userLon], {
+              radius: 9,
+              fillColor: '#0077ff',
+              color: '#fff',
+              weight: 3,
+              fillOpacity: 1
+            }).addTo(map).bindPopup('You are here');
+          } else {
+            userMarker.setLatLng([userLat, userLon]);
+          }
+
+          if (isFirstFix) {
+            map.setView([userLat, userLon], 15);
+            fetchPlaces(currentFilter);
+          } else if (selectedDest && lastRouteLat !== null) {
+            const moved = map.distance([lastRouteLat, lastRouteLon], [userLat, userLon]);
+            if (moved > 40) {
+              drawRoute(selectedDest.lat, selectedDest.lon, selectedDest.name, false);
+            }
+          }
         },
-        (error) => {
-          statusBox.textContent = `Location error: ${error.message}`;
+        (err) => {
+          statusEl.textContent = 'GPS error: ' + err.message + '. Enable location access.';
         },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 5000,
-          timeout: 15000
-        }
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
       );
-    });
+    } else {
+      statusEl.textContent = 'Geolocation not supported by your browser.';
+    }
 
-    stopBtn.addEventListener("click", () => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
+    // Nominatim destination search (on submit only)
+    async function searchDestination(event) {
+      event.preventDefault();
+      const query = document.getElementById('search-input').value.trim();
+      if (!query) return;
+
+      favsEl.style.display = 'none';
+      statusEl.textContent = `Searching for "${query}"...`;
+      resultsEl.style.display = 'none';
+      resultsEl.innerHTML = '';
+
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!data.length) {
+          statusEl.textContent = `No results found for "${query}".`;
+          return;
+        }
+
+        data.forEach(place => {
+          const div = document.createElement('div');
+          div.className = 'dropdown-item';
+          div.textContent = place.display_name;
+          div.onclick = () => selectSearchResult(place);
+          resultsEl.appendChild(div);
+        });
+        resultsEl.style.display = 'block';
+        statusEl.textContent = 'Select a destination from the list.';
+      } catch (err) {
+        statusEl.textContent = 'Search error. Please try again.';
+        console.error(err);
       }
-      statusBox.textContent = "Status: Idle";
-    });
+    }
+
+    function selectSearchResult(place) {
+      const lat = parseFloat(place.lat);
+      const lon = parseFloat(place.lon);
+      const shortName = place.display_name.split(',')[0];
+
+      resultsEl.style.display = 'none';
+      selectedDest = { lat, lon, name: shortName };
+
+      if (destMarker) map.removeLayer(destMarker);
+      destMarker = L.marker([lat, lon]).addTo(map).bindPopup(`<b>${shortName}</b>`).openPopup();
+
+      statusEl.innerHTML = `Destination: <strong>${shortName}</strong>`;
+      if (userLat !== null) {
+        drawRoute(lat, lon, shortName, true);
+      } else {
+        map.setView([lat, lon], 15);
+      }
+    }
+
+    function findNearby(type, btn) {
+      resultsEl.style.display = 'none';
+      favsEl.style.display = 'none';
+      currentFilter = type;
+      document.querySelectorAll('#controls button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      fetchPlaces(type);
+    }
+
+    // Overpass API nearby search
+    async function fetchPlaces(type) {
+      if (userLat === null) return;
+      statusEl.textContent = `Searching nearby ${type === 'all' ? 'places' : type} (${searchRadiusKm} km)...`;
+      placesLayer.clearLayers();
+
+      const radius = searchRadiusKm * 1000;
+      const queries = {
+        fuel: `nwr["amenity"="fuel"](around:${radius},${userLat},${userLon});`,
+        restaurant: `nwr["amenity"~"restaurant|fast_food"](around:${radius},${userLat},${userLon});`,
+        gym: `nwr["leisure"="fitness_centre"](around:${radius},${userLat},${userLon});`,
+        barracks: `
+          nwr["military"="barracks"](around:${radius},${userLat},${userLon});
+          nwr["landuse"="military"](around:${radius},${userLat},${userLon});
+        `,
+        hospital: `nwr["amenity"~"hospital|clinic"](around:${radius},${userLat},${userLon});`,
+        pharmacy: `nwr["amenity"="pharmacy"](around:${radius},${userLat},${userLon});`,
+        atm: `nwr["amenity"~"atm|bank"](around:${radius},${userLat},${userLon});`,
+        hotel: `nwr["tourism"~"hotel|guest_house"](around:${radius},${userLat},${userLon});`,
+        market: `nwr["amenity"="marketplace"](around:${radius},${userLat},${userLon});nwr["shop"="supermarket"](around:${radius},${userLat},${userLon});`,
+        all: `
+          nwr["amenity"~"fuel|restaurant|fast_food|hospital|pharmacy|atm|marketplace"](around:${radius},${userLat},${userLon});
+          nwr["leisure"="fitness_centre"](around:${radius},${userLat},${userLon});
+          nwr["military"="barracks"](around:${radius},${userLat},${userLon});
+          nwr["tourism"="hotel"](around:${radius},${userLat},${userLon});
+        `
+      };
+
+      const filterQuery = queries[type] || queries.all;
+      const query = `[out:json][timeout:25];(${filterQuery});out center 30;`;
+      const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!data.elements.length) {
+          statusEl.textContent = `No ${type} found within ${searchRadiusKm} km.`;
+          return;
+        }
+
+        const places = data.elements.map(el => {
+          const lat = el.lat || el.center?.lat;
+          const lon = el.lon || el.center?.lon;
+          const name = el.tags?.name || el.tags?.amenity || el.tags?.military || el.tags?.tourism || 'Unnamed place';
+          const distMeters = map.distance([userLat, userLon], [lat, lon]);
+          return { lat, lon, name, distMeters };
+        }).filter(p => p.lat && p.lon).sort((a, b) => a.distMeters - b.distMeters);
+
+        places.forEach(p => {
+          const miles = (p.distMeters / 1609.34).toFixed(2);
+          const marker = L.marker([p.lat, p.lon]).addTo(placesLayer);
+          marker.bindPopup(`<b>${p.name}</b><br>${miles} mi away<br><small>Tap to route</small>`);
+          marker.on('click', () => {
+            selectedDest = p;
+            drawRoute(p.lat, p.lon, p.name, true);
+          });
+        });
+
+        const closest = places[0];
+        selectedDest = closest;
+        statusEl.innerHTML = `Found <strong>${places.length}</strong> nearby. Closest: <strong>${closest.name}</strong>`;
+        drawRoute(closest.lat, closest.lon, closest.name, true);
+      } catch (err) {
+        statusEl.textContent = 'Error loading nearby places. Try again.';
+        console.error(err);
+      }
+    }
+
+    function formatInstruction(step) {
+      const m = step.maneuver;
+      const road = step.name ? ` onto ${step.name}` : '';
+      const dist = step.distance >= 1000
+        ? `${(step.distance / 1000).toFixed(2)} km`
+        : `${Math.round(step.distance)} m`;
+      const action = m.modifier ? `${m.type} ${m.modifier}` : m.type;
+      return `${action}${road} (${dist})`.replace(/^\w/, c => c.toUpperCase());
+    }
+
+    // OSRM routing with turn-by-turn steps & live updates
+    async function drawRoute(destLat, destLon, destName, fitMap = true) {
+      if (userLat === null) return;
+      lastRouteLat = userLat;
+      lastRouteLon = userLon;
+
+      const url = `https://router.project-osrm.org/route/v1/${travelMode}/${userLon},${userLat};${destLon},${destLat}?overview=full&geometries=geojson&steps=true`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data.routes || !data.routes.length) {
+          routeEl.textContent = 'Could not find a route.';
+          return;
+        }
+
+        const route = data.routes[0];
+        const miles = (route.distance / 1609.34).toFixed(2);
+        const km = (route.distance / 1000).toFixed(2);
+        const mins = Math.max(1, Math.round(route.duration / 60));
+
+        if (routeLayer) map.removeLayer(routeLayer);
+        routeLayer = L.geoJSON(route.geometry, {
+          style: { color: '#e63946', weight: 5, opacity: 0.9 }
+        }).addTo(map);
+
+        if (fitMap) map.fitBounds(routeLayer.getBounds(), { padding: [50, 150] });
+
+        routeEl.innerHTML = `To <strong>${destName}</strong>: <strong>${miles} mi</strong> (${km} km) • <strong>${mins} min</strong> (${travelMode === 'foot' ? 'walking' : 'driving'})`;
+
+        // Build turn-by-turn steps
+        const steps = route.legs[0]?.steps || [];
+        stepsListEl.innerHTML = '';
+        if (steps.length) {
+          const nextInstruction = formatInstruction(steps[0]);
+          nextStepEl.textContent = `Next: ${nextInstruction}`;
+          nextStepEl.style.display = 'block';
+          speak(nextInstruction);
+
+          steps.forEach((step, i) => {
+            const row = document.createElement('div');
+            row.className = 'step-row';
+            row.textContent = `${i + 1}. ${formatInstruction(step)}`;
+            stepsListEl.appendChild(row);
+          });
+        } else {
+          nextStepEl.style.display = 'none';
+        }
+      } catch (err) {
+        routeEl.textContent = 'Routing error. Please try again.';
+        console.error(err);
+      }
+    }
   </script>
 </body>
 </html>
