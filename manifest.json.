@@ -1,0 +1,23 @@
+{
+  "name": "My Independent GPS Map",
+  "short_name": "GPS Map",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%231a1a2e'/%3E%3Cpath d='M96 34c-27 0-48 21-48 48 0 36 48 76 48 76s48-40 48-76c0-27-21-48-48-48z' fill='%23e63946'/%3E%3Ccircle cx='96' cy='82' r='19' fill='%23fff'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%231a1a2e'/%3E%3Cpath d='M256 90c-72 0-128 56-128 128 0 96 128 202 128 202s128-106 128-202c0-72-56-128-128-128z' fill='%23e63946'/%3E%3Ccircle cx='256' cy='218' r='50' fill='%23fff'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
