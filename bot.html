@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hub &amp; Bot</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 72px;
+    }
+    .view { display: none; padding: 16px; max-width: 640px; margin: 0 auto; }
+    .view.active { display: block; }
+    .card {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .chat-log {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 55vh;
+      max-height: 65vh;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+    .msg {
+      padding: 10px 12px;
+      border-radius: 12px;
+      max-width: 85%;
+      line-height: 1.4;
+      white-space: pre-line;
+    }
+    .msg.bot { background: var(--panel); align-self: flex-start; }
+    .msg.user { background: #0284c7; align-self: flex-end; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #0f172a; border: none; font-weight: 600; }
+    .composer { display: flex; gap: 8px; }
+    input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 15px;
+    }
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #020617;
+      border-top: 1px solid #1e293b;
+    }
+    nav.bottom-nav button {
+      border: none;
+      border-radius: 0;
+      padding: 14px 8px;
+      color: var(--muted);
+      background: transparent;
+    }
+    nav.bottom-nav button.active { color: var(--accent); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <section id="view-bot" class="view active">
+    <div id="chat-log" class="chat-log"></div>
+    <div class="chips">
+      <button type="button" data-q="where am i">Where am I?</button>
+      <button type="button" data-q="accuracy">GPS accuracy</button>
+      <button type="button" data-q="time">Local time</button>
+      <button type="button" data-q="help">Help</button>
+    </div>
+    <form id="chat-form" class="composer">
+      <input id="chat-input" type="text" placeholder="Ask about your live location..." autocomplete="off" />
+      <button class="primary" type="submit">Send</button>
+    </form>
+  </section>
+
+  <section id="view-gps" class="view">
+    <div class="card">
+      <h3>Live GPS Status</h3>
+      <p id="gps-status">Waiting for permission...</p>
+      <button id="refresh-gps" class="primary" type="button">Refresh Location</button>
+    </div>
+  </section>
+
+  <section id="view-menu" class="view">
+    <div class="card">
+      <h3>Quick Essentials</h3>
+      <p>Use the bot for live coordinates, accuracy checks, time, or command help.</p>
+      <p>For full AI answers later, route prompts through a backend (like a Cloudflare Worker or Supabase Edge Function) so API keys stay off GitHub Pages.</p>
+    </div>
+  </section>
+
+  <nav class="bottom-nav">
+    <button data-tab="view-bot" class="active" type="button">Bot</button>
+    <button data-tab="view-gps" type="button">GPS</button>
+    <button data-tab="view-menu" type="button">Menu</button>
+  </nav>
+
+  <script>
+    console.log("Hi there!");
+    console.log("I am excited to help you out with your questions!");
+
+    let bot = {
+      name: "HubBot",
+      coords: null,
+      accuracy: null,
+      updatedAt: null
+    };
+
+    const chatLog = document.getElementById("chat-log");
+    const chatForm = document.getElementById("chat-form");
+    const chatInput = document.getElementById("chat-input");
+    const gpsStatus = document.getElementById("gps-status");
+
+    function addMessage(text, sender = "bot") {
+      const div = document.createElement("div");
+      div.className = `msg ${sender}`;
+      div.textContent = text;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function updateGPS() {
+      if (!("geolocation" in navigator)) {
+        gpsStatus.textContent = "Geolocation is not supported on this device.";
+        return;
+      }
+      gpsStatus.textContent = "Requesting live GPS...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          bot.coords = {
+            lat: pos.coords.latitude.toFixed(5),
+            lng: pos.coords.longitude.toFixed(5)
+          };
+          bot.accuracy = Math.round(pos.coords.accuracy);
+          bot.updatedAt = new Date().toLocaleTimeString();
+          gpsStatus.textContent = `Lat: ${bot.coords.lat}, Lng: ${bot.coords.lng} (±${bot.accuracy}m at ${bot.updatedAt})`;
+        },
+        (err) => {
+          gpsStatus.textContent = `Location error: ${err.message}`;
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function replyTo(rawText) {
+      const q = rawText.trim().toLowerCase();
+      if (!q) return;
+
+      if (q.includes("where") || q.includes("location") || q.includes("coord")) {
+        if (!bot.coords) {
+          updateGPS();
+          return "I don't have a fresh fix yet—I just requested your GPS. Tap 'Where am I?' again in a moment.";
+        }
+        return `You're around ${bot.coords.lat}, ${bot.coords.lng} (±${bot.accuracy}m, updated ${bot.updatedAt}).`;
+      }
+      if (q.includes("accuracy") || q.includes("signal")) {
+        return bot.accuracy !== null
+          ? `Current GPS accuracy is about ±${bot.accuracy} meters.`
+          : "No GPS reading yet. Open the GPS tab or tap Refresh Location.";
+      }
+      if (q.includes("time") || q.includes("date")) {
+        return `Local time: ${new Date().toLocaleString()}`;
+      }
+      if (q.includes("help") || q.includes("menu")) {
+        return "Try asking:\n• 'Where am I?'\n• 'GPS accuracy'\n• 'Local time'\nSwitch tabs below for GPS status or Menu.";
+      }
+      return `I'm ${bot.name}. I can check your live coordinates, GPS accuracy, or local time—try 'help' to see commands.`;
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = chatInput.value;
+      if (!text.trim()) return;
+      addMessage(text, "user");
+      chatInput.value = "";
+      addMessage(replyTo(text), "bot");
+    });
+
+    document.querySelectorAll(".chips button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const q = btn.dataset.q;
+        addMessage(btn.textContent, "user");
+        addMessage(replyTo(q), "bot");
+      });
+    });
+
+    document.querySelectorAll("nav.bottom-nav button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav.bottom-nav button").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    document.getElementById("refresh-gps").addEventListener("click", updateGPS);
+
+    addMessage("Hi there! I am excited to help you out with your questions!", "bot");
+    updateGPS();
+  </script>
+</body>
+</html>
